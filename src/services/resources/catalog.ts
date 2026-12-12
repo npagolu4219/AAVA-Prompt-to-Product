@@ -4,6 +4,7 @@
  * agents retrieve top-k passages. Here indexing is simulated with realistic stats.
  */
 import type { IconName } from '@/components/ui/Icon'
+import { PLAY_CORE, PLAY_CORE_COMPONENTS } from '@/data/playCore'
 import type { Resource, ResourceKind, ResourceStats } from '@/types/resources'
 
 export interface ResourceField {
@@ -41,6 +42,19 @@ export const RESOURCE_KINDS: KindMeta[] = [
       { key: 'token', label: 'Read-only access token', type: 'secret', help: 'Sent to the indexing service only — never stored in the browser.' },
     ],
     source: (c) => `${c.provider ?? 'Git'} · ${(c.url ?? '').replace(/^https?:\/\/(www\.)?/, '')}@${c.branch || 'main'}`,
+  },
+  {
+    kind: 'package',
+    label: 'UI toolkit (npm)',
+    icon: 'package',
+    description: 'The component library generated code imports — an npm package or a local .tgz. The agents compose only from its components.',
+    fields: [
+      { key: 'package', label: 'Package name', type: 'text', placeholder: '@aava/play-core', required: true, default: PLAY_CORE.name },
+      { key: 'spec', label: 'Version / source', type: 'text', placeholder: 'file:aava-play-core-1.6.20.tgz or ^1.6.20', required: true, default: PLAY_CORE.spec, help: 'As written in package.json: a semver range, or file:<tarball> for a local package.' },
+      { key: 'framework', label: 'Framework', type: 'select', options: ['Angular', 'React', 'Vue', 'Web components'], default: 'Angular' },
+      { key: 'registry', label: 'Registry (optional)', type: 'text', placeholder: 'https://npm.example.com/', help: 'Only for registry versions; a file: tarball needs none.' },
+    ],
+    source: (c) => `"${c.package ?? 'package'}": "${c.spec ?? 'latest'}"${c.framework ? ` · ${c.framework}` : ''}`,
   },
   {
     kind: 'figma',
@@ -108,6 +122,17 @@ export const toHandle = (name: string) =>
 
 const seed = (r: Omit<Resource, 'status' | 'progress' | 'createdAt'> & Partial<Resource>): Resource => ({ status: 'indexed', progress: 1, createdAt: Date.UTC(2026, 10, 1), indexedAt: Date.UTC(2026, 10, 22, 9), ...r })
 
+/** The UI toolkit: the @aava/play-core package, from a local tarball. */
+export const PLAY_CORE_SEED: Resource = seed({
+  id: 'res-figma-kit',
+  kind: 'package',
+  name: 'AAVA Play Core',
+  handle: 'ui-kit',
+  enabled: true,
+  config: { package: PLAY_CORE.name, spec: PLAY_CORE.spec, framework: PLAY_CORE.framework },
+  stats: packageStats({ package: PLAY_CORE.name, spec: PLAY_CORE.spec }),
+})
+
 export const SEED_RESOURCES: Resource[] = [
   seed({
     id: 'res-aava-play',
@@ -127,15 +152,7 @@ export const SEED_RESOURCES: Resource[] = [
     config: { provider: 'GitHub', url: 'https://github.com/aava-engineering/web-portal', branch: 'main', paths: 'src/app/**' },
     stats: { files: 1284, chunks: 6_920, tokens: 1_480_000, highlights: ['Angular 21', '86 components', '23 services', 'Signals + standalone'] },
   }),
-  seed({
-    id: 'res-figma-kit',
-    kind: 'figma',
-    name: 'AAVA Product UI Kit',
-    handle: 'ui-kit',
-    enabled: true,
-    config: { url: 'https://www.figma.com/design/Ab12Cd34Ef56/AAVA-Product-UI-Kit', scope: 'Component library' },
-    stats: { files: 1, chunks: 318, tokens: 41_200, highlights: ['142 components', '64 variables', '18 pages'] },
-  }),
+  PLAY_CORE_SEED,
   seed({
     id: 'res-commerce-api',
     kind: 'openapi',
@@ -156,9 +173,40 @@ export const SEED_RESOURCES: Resource[] = [
   }),
 ]
 
+/** ">=16.0.0 <22.0.0" → "16–21". */
+function angularRange(peer: string) {
+  const lo = /(\d+)\.\d+\.\d+/.exec(peer)?.[1]
+  const hi = /<\s*(\d+)/.exec(peer)?.[1]
+  return lo && hi ? `${lo}–${Number(hi) - 1}` : peer
+}
+
+/** Stats for a UI toolkit; @aava/play-core comes from its real manifest (src/data/playCore.ts). */
+function packageStats(c: Record<string, string>): ResourceStats | null {
+  if (c.package !== PLAY_CORE.name) return null
+  const inputs = PLAY_CORE_COMPONENTS.reduce((n, x) => n + x.inputs.length, 0)
+  const version = /(\d+\.\d+\.\d+)/.exec(c.spec ?? '')?.[1] ?? PLAY_CORE.version
+  return {
+    files: PLAY_CORE_COMPONENTS.length,
+    chunks: PLAY_CORE_COMPONENTS.length * 3,
+    tokens: inputs * 40 + PLAY_CORE_COMPONENTS.length * 120,
+    highlights: [`v${version}`, `${PLAY_CORE_COMPONENTS.length} components`, `Angular ${angularRange(PLAY_CORE.peer)}`, `${inputs} inputs`],
+  }
+}
+
 /** Deterministic, plausible index stats for a newly-added source. */
 export function simulateIndex(r: Resource): { ok: boolean; stats?: ResourceStats; message: string } {
   const url = r.config.url ?? ''
+  if (r.kind === 'package') {
+    const name = r.config.package?.trim() ?? ''
+    const spec = r.config.spec?.trim() ?? ''
+    if (!/^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/.test(name)) return { ok: false, message: `“${name || 'package'}” is not a valid npm package name.` }
+    if (!spec) return { ok: false, message: 'Give a version range or a file: tarball.' }
+    const known = packageStats(r.config)
+    if (known) return { ok: true, message: 'Package manifest read', stats: known }
+    const h = [...name].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7)
+    const n = 20 + (h % 90)
+    return { ok: true, message: 'Package manifest read', stats: { files: n, chunks: n * 3, tokens: n * 900, highlights: [spec.startsWith('file:') ? spec.replace(/^file:/, '') : spec, `${n} components`, r.config.framework ?? 'Angular'] } }
+  }
   if (r.kind !== 'upload' && (!/^https?:\/\/\S+\.\S+/.test(url) || /fail|invalid/i.test(url))) return { ok: false, message: `Could not reach ${url || 'source'} — check the URL and access token.` }
   const h = [...(url || r.name)].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7)
   const pick = (min: number, max: number, salt = 0) => min + ((h >>> salt) % (max - min))

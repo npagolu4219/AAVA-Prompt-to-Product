@@ -52,6 +52,16 @@ export const STORAGE_KEYS = {
 /** Set VITE_AGENT_URL to stream from a real AG-UI endpoint instead of the mock agent. */
 export const AGENT_URL: string | undefined = import.meta.env.VITE_AGENT_URL || undefined
 
+/** Set VITE_SDLC_AGENT_URL (e.g. http://localhost:8787, `npm run server`) to run the SDLC phase agents on Copilot. */
+export const SDLC_AGENT_URL: string | undefined = import.meta.env.VITE_SDLC_AGENT_URL || undefined
+
+/**
+ * Set VITE_STUDIO_DESIGNER_URL (e.g. http://localhost:8787) to keep the Studio pipeline in the browser
+ * but let Copilot plan, compose and refine the screens. VITE_AGENT_URL (…/agui) wins: then the whole
+ * pipeline runs on the server.
+ */
+export const STUDIO_DESIGNER_URL: string | undefined = import.meta.env.VITE_STUDIO_DESIGNER_URL || undefined
+
 export const PROMPT_SUGGESTIONS = [
   'Login screen from Figma, AAVA theme, SSO option',
   'Revenue analytics dashboard with KPIs, weekly chart and recent orders',

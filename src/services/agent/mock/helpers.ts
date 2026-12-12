@@ -3,6 +3,7 @@ import type { AgUiEvent, JsonPatchOp } from '@/types/agui'
 import { AGENT_TIERS } from '@/config/roi'
 import type { HitlDecision, Interrupt, RunInput, StepName } from '@/types/run'
 import { uid } from '@/utils/format'
+import type { ScreenDesigner } from '../designer'
 import { abortError } from '../types'
 
 export interface ScriptContext {
@@ -10,6 +11,8 @@ export interface ScriptContext {
   emit: (event: AgUiEvent) => void
   signal: AbortSignal
   ask: (interrupt: Interrupt) => Promise<HitlDecision>
+  /** Model-backed designer for Think / Act / Refine (null = built-in patterns only). */
+  designer?: ScreenDesigner | null
 }
 
 export interface ToolSpec {
@@ -46,6 +49,20 @@ export function createScriptHelpers({ input, emit, signal, ask }: ScriptContext)
     emit({ type: 'TOOL_CALL_START', toolCallId, toolCallName: name, parentStepName: currentStep })
     await sleep(ms)
     emit({ type: 'TOOL_CALL_END', toolCallId, result })
+  }
+
+  /** A real tool call: the row shows while `work` runs and closes with its result (or error). */
+  const call = async <T,>(name: string, work: () => Promise<T>, result: (value: T) => string): Promise<T> => {
+    const toolCallId = uid('tc')
+    emit({ type: 'TOOL_CALL_START', toolCallId, toolCallName: name, parentStepName: currentStep })
+    try {
+      const value = await work()
+      emit({ type: 'TOOL_CALL_END', toolCallId, result: result(value) })
+      return value
+    } catch (e) {
+      emit({ type: 'TOOL_CALL_END', toolCallId, result: `failed: ${e instanceof Error ? e.message : String(e)}` })
+      throw e
+    }
   }
 
   /** Fan-out: start all tools at once, finish in order of duration (wall-clock = slowest). */
@@ -105,7 +122,7 @@ export function createScriptHelpers({ input, emit, signal, ask }: ScriptContext)
     })
   }
 
-  return { sleep, say, tool, parallel, step, skip, a2ui, patch, interrupt, usage }
+  return { sleep, say, tool, call, parallel, step, skip, a2ui, patch, interrupt, usage }
 }
 
 export type ScriptHelpers = ReturnType<typeof createScriptHelpers>

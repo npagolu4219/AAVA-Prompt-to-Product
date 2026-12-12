@@ -1,7 +1,8 @@
 import { useDataSources } from '@/app/providers/DataSourceProvider'
+import { useProjects } from '@/app/providers/ProjectsProvider'
 import { useResources } from '@/app/providers/ResourcesProvider'
 import { useRun } from '@/app/providers/RunProvider'
-import { useOpenNav } from '@/features/nav/routing'
+import { projectHash, useOpenNav } from '@/features/nav/routing'
 import { useTheme } from '@/app/providers/ThemeProvider'
 import { IconButton } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
@@ -24,8 +25,10 @@ interface Props {
 }
 
 export function AppHeader({ onOpenData }: Props) {
-  const { state, activeScreen, agentKind } = useRun()
+  const { state, activeScreen, agentKind, agentLabel } = useRun()
   const { enabled } = useResources()
+  const { projectOfThread, active: activeProject } = useProjects()
+  const project = projectOfThread(state.threadId) ?? (state.runCount === 0 ? null : activeProject)
   const openNav = useOpenNav()
   const { active: dataSource } = useDataSources()
   const { resolvedMode, update } = useTheme()
@@ -59,6 +62,12 @@ export function AppHeader({ onOpenData }: Props) {
           <span className={styles.pulse} aria-hidden />
           {STATUS_COPY[state.status]}
         </span>
+        {project && (
+          <a className={cx(styles.chip, styles.chipBtn, styles.hideSm)} href={projectHash(project.id, 'build')} title={`Part of ${project.name}: back to its Build phase`}>
+            <Icon name="folder" size={13} />
+            {project.name}
+          </a>
+        )}
         {activeScreen && (
           <span className={cx(styles.chip, styles.hideMd)} title="Source of the active screen">
             <Icon name={activeScreen.source.kind === 'figma' ? 'figma' : 'message'} size={13} />
@@ -82,9 +91,9 @@ export function AppHeader({ onOpenData }: Props) {
           <Icon name="layers" size={13} />
           {enabled.length} context
         </a>
-        <span className={cx(styles.chip, styles.agent, styles.hideXl)} title={agentKind === 'mock' ? 'Mock agent with dummy data. Set VITE_AGENT_URL to stream from a real AG-UI endpoint.' : 'Live AG-UI endpoint'}>
+        <span className={cx(styles.chip, styles.agent, styles.hideXl)} title={agentKind === 'http' ? 'Live AG-UI endpoint: the pipeline runs on the server' : agentLabel === 'Mock agent' ? 'Mock agent with dummy data. Run the agent server (npm run server) to design with Azure OpenAI or GitHub Copilot.' : 'Pipeline in the browser; screens planned, composed and refined by the model on the agent server'}>
           <Icon name="bolt" size={13} />
-          {agentKind === 'mock' ? 'Mock agent' : 'AG-UI live'}
+          {agentLabel}
         </span>
       </div>
 

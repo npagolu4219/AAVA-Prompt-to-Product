@@ -1,0 +1,286 @@
+// Phase conversation: chat with the current phase's agents, above the phase's artefacts.
+
+.panel {
+  @include card(0);
+  display: flex;
+  flex-direction: column;
+  margin-bottom: sp(4);
+  overflow: hidden;
+  border-color: var(--c-primary-border);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: sp(3);
+  padding: sp(3.5) sp(4);
+  border-bottom: 1px solid var(--c-border);
+  background: var(--c-primary-softer);
+}
+
+.badge {
+  @include flex-center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--c-primary), var(--c-accent));
+  color: var(--c-on-primary);
+}
+
+.titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+
+  strong {
+    font-size: rem(14px);
+  }
+
+  small {
+    font-size: rem(11.5px);
+    color: var(--c-text-subtle);
+    @include truncate;
+  }
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: sp(4);
+  max-height: min(560px, 60vh);
+  padding: sp(4);
+  overflow-y: auto;
+  @include scrollbar-thin;
+}
+
+.intro p {
+  margin: 0;
+  font-size: rem(13px);
+  line-height: 1.55;
+  color: var(--c-text-muted);
+}
+
+.user {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: sp(2.5) sp(3.5);
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg);
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  font-size: rem(13.5px);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.agent {
+  display: flex;
+  gap: sp(2.5);
+  min-width: 0;
+}
+
+.avatar {
+  @include flex-center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--c-primary-soft);
+  color: var(--c-primary-text);
+}
+
+.thinking {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.agentBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: sp(2.5);
+  font-size: rem(13.5px);
+
+  table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
+.error {
+  color: var(--c-danger);
+}
+
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: sp(1);
+  margin: 0;
+  padding: sp(2.5) sp(3);
+  border-radius: var(--radius-md);
+  background: var(--c-surface-2);
+  list-style: none;
+  font-size: rem(12px);
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: sp(2);
+    min-width: 0;
+    color: var(--c-text-muted);
+
+    > svg {
+      flex: none;
+      color: var(--c-success);
+    }
+  }
+
+  code {
+    flex: none;
+    color: var(--c-text);
+  }
+
+  span:last-child {
+    @include truncate;
+  }
+}
+
+.running {
+  color: var(--c-primary-text) !important;
+}
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--c-primary-soft);
+  border-top-color: var(--c-primary);
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.applied {
+  display: flex;
+  align-items: center;
+  gap: sp(2.5);
+  padding: sp(2.5) sp(3);
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--c-success) 35%, transparent);
+  background: color-mix(in srgb, var(--c-success) 10%, transparent);
+
+  > svg {
+    flex: none;
+    color: var(--c-success);
+  }
+
+  div {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    font-size: rem(12.5px);
+  }
+
+  span {
+    color: var(--c-text-muted);
+  }
+}
+
+.undone {
+  border-color: var(--c-border);
+  background: var(--c-surface-2);
+
+  > svg {
+    color: var(--c-text-subtle);
+  }
+}
+
+.suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: sp(2);
+  padding: 0 sp(4) sp(3);
+
+  button {
+    @include reset-button;
+    display: inline-flex;
+    align-items: center;
+    gap: sp(1.5);
+    max-width: 100%;
+    padding: sp(1.5) sp(3);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--c-border-strong);
+    background: var(--c-surface);
+    font-size: rem(12.5px);
+    cursor: pointer;
+
+    svg {
+      flex: none;
+      color: var(--c-primary-text);
+    }
+
+    span {
+      @include truncate;
+      max-width: 52ch;
+    }
+
+    &:hover {
+      border-color: var(--c-primary);
+    }
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+  }
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: sp(2);
+  padding: sp(3) sp(4) sp(4);
+  border-top: 1px solid var(--c-border);
+
+  textarea {
+    flex: 1;
+    min-width: 0;
+    padding: sp(2.5) sp(3);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--c-border-strong);
+    background: var(--c-surface-2);
+    color: var(--c-text);
+    font: inherit;
+    font-size: rem(13.5px);
+    resize: vertical;
+
+    &:focus {
+      outline: none;
+      border-color: var(--c-primary);
+    }
+
+    @include down(md) {
+      font-size: 16px;
+    }
+  }
+}
+
+.by {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--c-text-muted);
+  opacity: 0.8;
+}

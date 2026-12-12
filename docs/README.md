@@ -19,6 +19,9 @@ This folder documents how the system works, from the agent pipeline down to indi
 | Change styling, theming or responsive behaviour | [09 · UI, theming & SCSS](09-ui-and-theming.md) |
 | Set up, configure or extend the app | [10 · Developer guide](10-developer-guide.md) |
 | Learn to use the app | [11 · User guide](11-user-guide.md) |
+| Run a project through Discover → Operate | [13 · Project SDLC](13-project-sdlc.md) |
+| Run the SDLC agents and the Studio on Azure OpenAI or GitHub Copilot | [14 · Agents on Azure OpenAI / Copilot](14-copilot-agents.md) |
+| Deploy the app and the agent server on Vercel | [15 · Deploy on Vercel](15-deploy-vercel.md) |
 
 ## One-minute summary
 

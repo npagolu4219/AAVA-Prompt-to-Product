@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useHistory } from '@/app/providers/HistoryProvider'
+import { useProjects } from '@/app/providers/ProjectsProvider'
 import { useResources } from '@/app/providers/ResourcesProvider'
 import { useRun } from '@/app/providers/RunProvider'
 import { useTheme } from '@/app/providers/ThemeProvider'
@@ -43,6 +44,7 @@ const MOD = isMac ? '⌘' : 'Ctrl'
 export function AppNav(p: Props) {
   const { state, isBusy } = useRun()
   const { threads } = useHistory()
+  const { projects, projectOfThread } = useProjects()
   const { enabled } = useResources()
   const { resolvedMode, update } = useTheme()
   const panel = useRef<HTMLElement>(null)
@@ -59,6 +61,7 @@ export function AppNav(p: Props) {
       title: 'Build',
       items: [
         { route: 'home', label: 'Home', icon: 'home', hint: 'Start a new idea' },
+        { route: 'projects', label: 'Projects', icon: 'folder', hint: 'SDLC: Discover → Operate', badge: projects.length || undefined },
         { route: 'studio', label: 'Studio', icon: 'layout', hint: 'Chat, steps & canvas', badge: screens || undefined },
         { route: 'resources', label: 'Context', icon: 'layers', hint: 'Codebase, Figma & docs', badge: enabled.length || undefined },
       ],
@@ -267,7 +270,7 @@ export function AppNav(p: Props) {
                         <span className={styles.threadText}>
                           <span className={styles.threadTitle}>{t.title}</span>
                           <span className={styles.threadMeta}>
-                            {t.screens.length} screen{t.screens.length === 1 ? '' : 's'} · {formatRelative(t.updatedAt)}
+                            {projectOfThread(t.id)?.name ?? `${t.screens.length} screen${t.screens.length === 1 ? '' : 's'}`} · {formatRelative(t.updatedAt)}
                           </span>
                         </span>
                       </button>

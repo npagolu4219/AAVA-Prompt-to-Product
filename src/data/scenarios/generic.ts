@@ -73,7 +73,7 @@ export function buildGenericScenario(prompt: string): Scenario {
           ]),
       c('actions', 'Row', { justify: 'end' }, ['cancel', 'submit']),
       c('cancel', 'AavaButton', { variant: 'ghost', label: 'Cancel', action: { event: { name: 'cancel' } } }),
-      c('submit', 'AavaButton', { variant: 'primary', label: isForm ? 'Submit' : 'Continue', action: { event: { name: isForm ? 'submit' : 'continue' } } }),
+      c('submit', 'AavaButton', { variant: 'primary', label: isForm ? 'Submit' : 'Continue', action: { event: isForm ? { name: 'submit', context: Object.fromEntries(fields.map((f) => [f.id, f.value])) } : { name: 'continue' } } }),
     ].map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined)) as typeof x),
     dataModel,
   })

@@ -1,6 +1,7 @@
 import { DataSourceProvider } from './providers/DataSourceProvider'
 import { HistoryProvider } from './providers/HistoryProvider'
 import { LedgerProvider } from './providers/LedgerProvider'
+import { ProjectsProvider } from './providers/ProjectsProvider'
 import { ResourcesProvider } from './providers/ResourcesProvider'
 import { RunProvider } from './providers/RunProvider'
 import { ThemeProvider } from './providers/ThemeProvider'
@@ -15,9 +16,11 @@ export function App() {
           <ResourcesProvider>
             <HistoryProvider>
               <LedgerProvider>
-                <RunProvider>
-                  <Workspace />
-                </RunProvider>
+                <ProjectsProvider>
+                  <RunProvider>
+                    <Workspace />
+                  </RunProvider>
+                </ProjectsProvider>
               </LedgerProvider>
             </HistoryProvider>
           </ResourcesProvider>

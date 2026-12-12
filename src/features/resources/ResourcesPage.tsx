@@ -141,7 +141,7 @@ export function ResourcesPage() {
 
                   <p className={styles.source}>
                     <Badge size="sm">{meta.label}</Badge>
-                    <span>{meta.source(r.config)}</span>
+                    <span title={meta.source(r.config)}>{meta.source(r.config)}</span>
                   </p>
 
                   {r.status === 'indexing' || r.status === 'pending' ? (

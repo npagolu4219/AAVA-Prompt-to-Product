@@ -14,7 +14,12 @@ Full documentation lives in [`docs/`](docs/README.md): overview, architecture, t
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # type-check + production build
+npm run dev:all    # app + agent server: SDLC agents + Studio designer on Azure OpenAI (AZURE_OPENAI_* in .env.local) or GitHub Copilot (`gh auth login`)
+STUDIO=server npm run dev:all   # … with the whole Studio pipeline on the server (AG-UI)
+npm run vercel-build            # app + agent server for Vercel (.vercel/output), see docs/15
 ```
+
+The app calls the agent server at `/api` on its own origin. Locally, Vite proxies it to `npm run server`; on Vercel ([aava-prompt-to-product.vercel.app](https://aava-prompt-to-product.vercel.app)) it's a function. See [docs/15 · Deploy on Vercel](docs/15-deploy-vercel.md).
 
 ## ROI & business value (`#/roi`)
 
@@ -216,6 +221,8 @@ All component SCSS reads CSS custom properties only. `ThemeProvider` writes `--c
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `VITE_AGENT_URL` | mock agent | AG-UI endpoint (SSE) for the AAVA Process Flow |
+| `VITE_SDLC_AGENT_URL` | `/api` (empty = in-browser agents) | SDLC phase agents server (`npm run server`, Azure OpenAI or GitHub Copilot). See [docs/14](docs/14-copilot-agents.md) |
+| `VITE_STUDIO_DESIGNER_URL` | `/api` (empty = built-in patterns) | Studio screens planned, composed and refined by the server's model (Azure OpenAI or GitHub Copilot) via `npm run server` ([docs/14](docs/14-copilot-agents.md)) |
 | `VITE_DATA_API_URL` | in-browser demo DB | Data BFF: `POST /sources/test`, `GET /sources/:id/tables`, `GET /sources/:id/tables/:name?limit=` |
 | `VITE_PUBLISH_URL` | simulated provider pipeline | Deploy BFF: `POST /deployments` (multipart `artifact` ZIP + `meta`) → `{ id, url }` |
 

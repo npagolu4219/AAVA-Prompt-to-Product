@@ -3,6 +3,7 @@ import { useHistory } from '@/app/providers/HistoryProvider'
 import { useRun } from '@/app/providers/RunProvider'
 import { useToast } from '@/app/providers/ToastProvider'
 import { Badge } from '@/components/ui/Badge'
+import { useProjects } from '@/app/providers/ProjectsProvider'
 import { Button, IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Icon } from '@/components/ui/Icon'
@@ -42,14 +43,21 @@ export function HistoryPage({ onOpen, onNewChat, onRerun }: Props) {
   const { state, isBusy } = useRun()
   const notify = useToast()
   const [query, setQuery] = useState('')
+  const { projects, projectOfThread } = useProjects()
+  const [projectFilter, setProjectFilter] = useState<string>('all')
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [confirm, setConfirm] = useState<string | null>(null)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return q ? threads.filter((t) => `${t.title} ${t.preview} ${t.screens.map((s) => s.title).join(' ')}`.toLowerCase().includes(q)) : threads
-  }, [threads, query])
+    const inProject = (id: string) => {
+      if (projectFilter === 'all') return true
+      const p = projectOfThread(id)
+      return projectFilter === 'none' ? !p : p?.id === projectFilter
+    }
+    return threads.filter((t) => inProject(t.id) && (!q || `${t.title} ${t.preview} ${t.screens.map((s) => s.title).join(' ')} ${projectOfThread(t.id)?.name ?? ''}`.toLowerCase().includes(q)))
+  }, [threads, query, projectFilter, projectOfThread])
 
   const totals = useMemo(() => {
     const screens = threads.flatMap((t) => t.screens)
@@ -103,6 +111,15 @@ export function HistoryPage({ onOpen, onNewChat, onRerun }: Props) {
         <label className={styles.search}>
           <Icon name="search" size={15} />
           <input type="search" placeholder="Search conversations, prompts or screens…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search chat history" />
+          <select className={styles.projectSelect} value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)} aria-label="Filter by project">
+            <option value="all">All projects</option>
+            <option value="none">No project</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
         </label>
 
         {!loaded ? (
@@ -122,6 +139,7 @@ export function HistoryPage({ onOpen, onNewChat, onRerun }: Props) {
               <ul className={styles.list}>
                 {g.items.map((t) => {
                   const current = t.id === state.threadId
+                  const project = projectOfThread(t.id)
                   return (
                     <li key={t.id} className={cx(styles.row, current && styles.rowOn)}>
                       <button type="button" className={styles.open} onClick={() => onOpen(t.id)} disabled={isBusy && !current} aria-label={`Open ${t.title}`}>
@@ -132,6 +150,11 @@ export function HistoryPage({ onOpen, onNewChat, onRerun }: Props) {
                           {editing === t.id ? null : (
                             <span className={styles.title}>
                               {t.title}
+                              {project && (
+                                <Badge size="sm" tone="accent" icon="folder">
+                                  {project.name}
+                                </Badge>
+                              )}
                               {current && (
                                 <Badge size="sm" tone="primary">
                                   current
