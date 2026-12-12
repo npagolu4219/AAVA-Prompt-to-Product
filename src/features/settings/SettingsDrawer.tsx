@@ -29,7 +29,7 @@ const COLOR_FIELDS: { key: ColorKey; label: string; hint: string }[] = [
 /** Fully user-configurable theme + run behaviour. Persisted in localStorage. */
 export function SettingsDrawer({ open, onClose }: Props) {
   const { settings, update, applyPreset, reset, isCustomized } = useTheme()
-  const { options, setOptions, agentKind } = useRun()
+  const { options, setOptions, agentKind, agentLabel } = useRun()
 
   return (
     <Drawer
@@ -191,7 +191,7 @@ export function SettingsDrawer({ open, onClose }: Props) {
           <div className={styles.agentNote}>
             <Icon name="bolt" size={14} />
             <span>
-              Agent backend: <strong>{agentKind === 'mock' ? 'Mock (dummy data)' : 'AG-UI over SSE'}</strong>. Set <code>VITE_AGENT_URL</code> to stream from a real AAVA endpoint.
+              Agent backend: <strong>{agentKind === 'http' ? 'AG-UI over SSE' : agentLabel === 'Mock agent' ? 'Mock (dummy data)' : `${agentLabel} (in-browser pipeline)`}</strong>. Set <code>VITE_STUDIO_DESIGNER_URL</code> to design screens with the agent server's model (Azure OpenAI or GitHub Copilot), or <code>VITE_AGENT_URL</code> to run the whole pipeline on the server.
             </span>
           </div>
         </div>

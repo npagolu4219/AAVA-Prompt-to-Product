@@ -1,7 +1,7 @@
 import type { AgUiEvent } from '@/types/agui'
 import type { HitlDecision, RunInput } from '@/types/run'
 import { uid } from '@/utils/format'
-import type { AgentClient, AgUiEventHandler } from './types'
+import { serverProvider, type AgentClient, type AgUiEventHandler } from './types'
 
 /**
  * Talks to a real AG-UI endpoint (e.g. the FastAPI BFF from slide 24) over SSE.
@@ -13,10 +13,17 @@ import type { AgentClient, AgUiEventHandler } from './types'
  */
 export class HttpAgentClient implements AgentClient {
   readonly kind = 'http' as const
+  label = 'AG-UI live'
   private readonly url: string
 
   constructor(url: string) {
     this.url = url.replace(/\/$/, '')
+  }
+
+  async describe() {
+    const p = await serverProvider(this.url.replace(/\/agui$/, ''))
+    if (p) this.label = `AG-UI · ${p.label}`
+    return this.label
   }
 
   async run(input: RunInput, onEvent: AgUiEventHandler, signal: AbortSignal) {
@@ -31,7 +38,15 @@ export class HttpAgentClient implements AgentClient {
         tools: [],
         context: [],
         // The BFF moves the Figma token into the vault and strips it before anything reaches the LLM.
-        forwardedProps: { mode: input.mode, figma: input.figma, options: input.options, refine: input.context },
+        forwardedProps: {
+          mode: input.mode,
+          figma: input.figma,
+          options: input.options,
+          refine: input.context,
+          project: input.sdlc ?? null,
+          // The rest of the run input (reserved screen, flow, data source, resources), without the Figma token.
+          input: { ...input, figma: input.figma ? { url: input.figma.url } : undefined },
+        },
       }),
       signal,
     })

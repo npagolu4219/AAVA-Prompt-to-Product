@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_RUN_OPTIONS, MAX_SCREENS, STORAGE_KEYS } from '@/config/app'
 import { getScenario, resolveScenario } from '@/data/scenarios'
 import { useLocalStorage } from '@/hooks'
@@ -9,17 +9,33 @@ import { mapRowsToComponent, type BindableProp, type ColumnMapping } from '@/ser
 import { createInitialRunState, newScreen, primaryActionOf, runReducer, selectActiveScreen, type RunState } from '@/state/runReducer'
 import type { A2uiAction } from '@/types/a2ui'
 import type { ScreenState } from '@/types/project'
-import type { FigmaRef, HitlChoice, RunOptions } from '@/types/run'
+import type { FigmaRef, HitlChoice, RunOptions, SurfaceActionInput } from '@/types/run'
+import { describeContext, resolveAction, validateAction } from '@/services/a2ui/actions'
 import { parseFigmaUrl, uid } from '@/utils/format'
 import { useDataSources } from './DataSourceProvider'
 import { useHistory } from './HistoryProvider'
 import { useLedger } from './LedgerProvider'
+import { useProjects } from './ProjectsProvider'
 import { complexityOf } from '@/services/roi/engine'
 import type { RunOutcome } from '@/types/roi'
 import { useResources } from './ResourcesProvider'
 import { useToast } from './ToastProvider'
 
 export type StartMode = 'new' | 'refine'
+
+export interface StartOptions {
+  /** Start a brand-new conversation (e.g. from the landing page). */
+  fresh?: boolean
+  /** Answer a user action on the active screen (two-way A2UI surface). */
+  action?: SurfaceActionInput
+  /**
+   * SDLC project the conversation belongs to. Omit to keep the current chat's project
+   * (or the active project for an empty chat); null = standalone chat.
+   */
+  projectId?: string | null
+  /** Design screen of that project this run builds. */
+  screenId?: string
+}
 
 export interface BindRequest {
   componentId: string
@@ -34,11 +50,11 @@ interface RunApi {
   activeScreen: ScreenState | null
   options: RunOptions
   agentKind: 'mock' | 'http'
+  agentLabel: string
   isBusy: boolean
   canAddScreen: boolean
   setOptions: (patch: Partial<RunOptions>) => void
-  /** `fresh` starts a brand-new conversation (e.g. from the landing page). */
-  start: (prompt: string, figma?: FigmaRef, mode?: StartMode, opts?: { fresh?: boolean }) => void
+  start: (prompt: string, figma?: FigmaRef, mode?: StartMode, opts?: StartOptions) => void
   /** Reopen a saved conversation from chat history. */
   openThread: (id: string) => Promise<boolean>
   stop: () => void
@@ -47,7 +63,7 @@ interface RunApi {
   selectFile: (path: string, screenId?: string) => void
   setData: (path: string, value: unknown) => void
   resetData: () => void
-  sendSurfaceAction: (action: A2uiAction) => void
+  sendSurfaceAction: (action: A2uiAction, sourceComponentId?: string) => void
   selectScreen: (id: string) => void
   deleteScreen: (id: string) => void
   linkScreens: (fromId: string, action: string, targetId: string | null) => void
@@ -77,9 +93,25 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const ledger = useLedger()
   const recordedRuns = useRef(new Set<string>())
   const client = useMemo(() => createAgentClient(), [])
+  // The header shows who designs: the agent server reports its provider (Azure OpenAI, GitHub Copilot…).
+  const [agentLabel, setAgentLabel] = useState(client.label)
+  useEffect(() => {
+    let live = true
+    client.describe?.().then((l) => live && l && setAgentLabel(l), () => {})
+    return () => {
+      live = false
+    }
+  }, [client])
   const abortRef = useRef<AbortController | null>(null)
   const stateRef = useRef(state)
   const notify = useToast()
+  const projects = useProjects()
+  const projectsRef = useRef(projects)
+  useEffect(() => {
+    projectsRef.current = projects
+  }, [projects])
+  /** Run screen id → project screen it builds (to report the outcome back to the project). */
+  const projectRuns = useRef(new Map<string, { projectId: string; screenId: string | null; refine: boolean }>())
 
   useEffect(() => {
     stateRef.current = state
@@ -88,7 +120,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => abortRef.current?.abort(), [])
 
   const start = useCallback(
-    async (prompt: string, figma?: FigmaRef, requested?: StartMode, opts?: { fresh?: boolean }) => {
+    async (prompt: string, figma?: FigmaRef, requested?: StartMode, opts?: StartOptions) => {
       if (abortRef.current) return
       let current = stateRef.current
       if (opts?.fresh && current.runCount > 0) {
@@ -98,7 +130,8 @@ export function RunProvider({ children }: { children: ReactNode }) {
       }
       const active = selectActiveScreen(current)
       const canRefine = Boolean(active?.surface && active.shared.scenarioId && active.shared.files.length)
-      const mode = requested === 'refine' && canRefine && !figma ? 'refine' : 'full'
+      if (opts?.action && !canRefine) return
+      const mode = (requested === 'refine' || opts?.action) && canRefine && !figma ? 'refine' : 'full'
 
       if (mode === 'full' && current.screens.length >= MAX_SCREENS) {
         dispatch({ type: 'chat/system', tone: 'warning', content: `This project already has ${MAX_SCREENS} screens — delete one in the **Flow** tab or refine an existing screen.` })
@@ -117,6 +150,19 @@ export function RunProvider({ children }: { children: ReactNode }) {
         screenRef = { id, slug, index: current.screens.length, max: MAX_SCREENS }
       } else {
         screenRef = { id: active!.id, slug: active!.slug, index: current.screens.indexOf(active!), max: MAX_SCREENS }
+      }
+
+      // Project-specific conversation: link the chat and send the project's knowledge to the agents.
+      const pj = projectsRef.current
+      const fresh = Boolean(opts?.fresh) || current.runCount === 0
+      const projectId = opts?.projectId !== undefined ? opts.projectId : (pj.projectOfThread(current.threadId)?.id ?? (fresh ? (pj.active?.id ?? null) : null))
+      // Refines target the active screen: reuse its project screen, else match on its title.
+      const prior = mode === 'refine' ? projectRuns.current.get(screenRef.id) : undefined
+      const matchText = mode === 'refine' && active ? `${active.shared.title} ${prompt}` : prompt
+      const sdlc = projectId ? pj.runContext(projectId, matchText, opts?.screenId ?? (prior?.projectId === projectId ? (prior.screenId ?? undefined) : undefined)) : null
+      if (projectId) {
+        pj.linkThread(current.threadId, projectId)
+        projectRuns.current.set(screenRef.id, { projectId, screenId: sdlc?.screen?.id ?? null, refine: mode === 'refine' })
       }
 
       const display = figma ? `${prompt}\n\n🔗 Figma: \`${figma.url.replace(/^https?:\/\//, '').slice(0, 48)}…\` · token stored in vault` : prompt
@@ -138,10 +184,13 @@ export function RunProvider({ children }: { children: ReactNode }) {
               .map((s) => ({ id: s.id, title: s.shared.title, slug: s.slug, route: s.route, primaryAction: primaryActionOf(s) })),
             dataSource: dataSource ? { id: dataSource.id, name: dataSource.name, kind: dataSource.kind } : null,
             resources: refsFor(prompt),
+            sdlc,
+            action: opts?.action,
             context:
               mode === 'refine' && active?.surface && active.shared.scenarioId
                 ? {
                     scenarioId: active.shared.scenarioId,
+                    title: active.shared.title,
                     components: Object.values(active.surface.components),
                     dataModel: active.surface.dataModel,
                     version: active.shared.version,
@@ -198,10 +247,20 @@ export function RunProvider({ children }: { children: ReactNode }) {
       state.status === 'cancelled' ? 'cancelled' : state.status === 'error' ? 'error' : screen?.signedOff ? 'delivered' : q?.decision === 'escalate' ? 'escalated' : screen?.surface ? 'draft' : 'cancelled'
     const t = state.telemetry
     const firstTitle = history.threads.find((x) => x.id === state.threadId)?.title ?? state.messages.find((m) => m.role === 'user')?.content.split('\n')[0].slice(0, 60) ?? 'Untitled'
+    // Report the outcome to the project the chat belongs to (screen status + activity feed).
+    const pj = projectsRef.current
+    const project = pj.projectOfThread(state.threadId)
+    const link = screen ? projectRuns.current.get(screen.id) : undefined
+    if (project && screen?.surface && (outcome === 'delivered' || outcome === 'draft')) {
+      const target = link?.projectId === project.id && link.screenId ? pj.screensOf(project).find((s) => s.id === link.screenId) : null
+      if (target && target.status !== 'signed-off') pj.setScreenStatus(project, target.id, outcome === 'delivered' ? 'signed-off' : 'built')
+      const verb = link?.refine ? 'refined' : outcome === 'delivered' ? 'built and signed off' : 'built'
+      pj.logActivity(project.id, { who: 'AAVA Studio', text: `${verb} ${target?.title ?? screen.shared.title} v${screen.shared.version}${q ? ` · score ${q.score.toFixed(2)}` : ''}`, phase: 'build' })
+    }
     ledger.record({
       id: state.runId,
       threadId: state.threadId,
-      project: firstTitle,
+      project: project?.name ?? firstTitle,
       screenId: screen?.id ?? null,
       screenTitle: screen?.shared.title || 'Untitled screen',
       scenarioId: screen?.shared.scenarioId ?? null,
@@ -251,9 +310,13 @@ export function RunProvider({ children }: { children: ReactNode }) {
     [client],
   )
 
-  /** Preview clicks: follow the flow link if one exists (prototype mode), else forward to the agent. */
+  /**
+   * Preview clicks (two-way A2UI): follow the flow link if one exists (prototype mode); otherwise
+   * validate on the client, resolve the action's context and send it to the agent, which answers by
+   * updating the same surface.
+   */
   const sendSurfaceAction = useCallback(
-    (action: A2uiAction) => {
+    (action: A2uiAction, sourceComponentId?: string) => {
       const s = stateRef.current
       const screen = selectActiveScreen(s)
       const name = action.event.name
@@ -264,10 +327,19 @@ export function RunProvider({ children }: { children: ReactNode }) {
         notify(`${name} → ${target.shared.title}`, 'info')
         return
       }
-      dispatch({ type: 'chat/system', content: `Preview action \`${name}\` → sent to agent via AG-UI${action.event.context ? ` with ${Object.keys(action.event.context).length} field(s)` : ''}. Link it to a screen in the **Flow** tab to navigate.` })
-      notify(`Action “${name}” sent to agent`, 'info')
+      const surface = screen?.surface
+      if (!screen || !surface) return
+      if (abortRef.current || s.status === 'running' || s.status === 'waiting') return notify('The agents are busy — try the action again when this run finishes.', 'warning')
+      if (!screen.shared.files.length) return notify('This screen is still being built.', 'warning')
+      const components = Object.values(surface.components)
+      // Client-side validation: nothing reaches the agent until the inputs it names are valid.
+      const problems = validateAction(action, components, surface.dataModel)
+      if (problems.length) return notify(problems.join(' · '), 'warning')
+      const resolved = resolveAction(action, components, surface.dataModel, surface.surfaceId, sourceComponentId)
+      const label = typeof surface.components[sourceComponentId ?? '']?.label === 'string' ? String(surface.components[sourceComponentId!]!.label) : name
+      void start(`▶ **${label}** \`${name}\` · ${describeContext(resolved.context)}${resolved.masked.length ? ` _(${resolved.masked.join(', ')} masked)_` : ''}`, undefined, 'refine', { action: resolved })
     },
-    [notify],
+    [notify, start],
   )
 
   /** Manual DB → component binding: query, map rows, recompile code + spec deterministically. */
@@ -286,7 +358,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
       const sc = getScenario(screen.shared.scenarioId)
       const files = generateAngularFiles({ slug: screen.slug, title: screen.shared.title, components, dataModel: screen.surface!.dataModel, version, bindings })
       const note = `data binding: ${req.componentId}.${req.prop} ← ${req.table} (${rows.length} rows)`
-      const spec = generateSpec({ scenario: sc, plan: sc.plan, planNotes: [], components, dataModel: screen.surface!.dataModel, version, source: screen.source, quality: screen.shared.quality, changelog: [...screen.shared.changelog, `v${version} — ${note}`], bindings, route: screen.route })
+      const spec = generateSpec({ scenario: { ...sc, title: screen.shared.title || sc.title }, plan: sc.plan, planNotes: [], components, dataModel: screen.surface!.dataModel, version, source: screen.source, quality: screen.shared.quality, changelog: [...screen.shared.changelog, `v${version} — ${note}`], bindings, route: screen.route })
       dispatch({ type: 'screen/applyData', id: screen.id, components: [updated], files, spec, binding, note })
       dispatch({ type: 'chat/system', tone: 'success', content: `Imported **${rows.length} rows** from \`${req.table}\` into \`${req.componentId}\` on ${screen.shared.title} → v${version}.` })
       notify(`Bound ${req.table} → ${req.componentId}`, 'success')
@@ -302,6 +374,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
       activeScreen,
       options,
       agentKind: client.kind,
+      agentLabel,
       isBusy: state.status === 'running' || state.status === 'waiting',
       canAddScreen: state.screens.length < MAX_SCREENS,
       setOptions: (patch) => setOptionsState((o) => ({ ...o, ...patch })),
@@ -324,7 +397,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'workspace/reset' })
       },
     }),
-    [state, activeScreen, options, client.kind, setOptionsState, start, openThread, stop, resolve, sendSurfaceAction, bindData],
+    [state, activeScreen, options, client.kind, agentLabel, setOptionsState, start, openThread, stop, resolve, sendSurfaceAction, bindData],
   )
 
   return <RunContext.Provider value={api}>{children}</RunContext.Provider>

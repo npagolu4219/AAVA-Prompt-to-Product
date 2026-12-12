@@ -1,4 +1,4 @@
-export type ResourceKind = 'codebase' | 'figma' | 'design-system' | 'openapi' | 'docs' | 'upload'
+export type ResourceKind = 'codebase' | 'package' | 'figma' | 'design-system' | 'openapi' | 'docs' | 'upload'
 
 export type ResourceStatus = 'indexed' | 'indexing' | 'error' | 'pending'
 

@@ -1,5 +1,6 @@
 import type { AgUiEvent } from '@/types/agui'
 import type { HitlDecision, Interrupt, RunInput } from '@/types/run'
+import type { ScreenDesigner } from '../designer'
 import { abortError, isAbortError, type AgentClient, type AgUiEventHandler } from '../types'
 import { runFullFlow, runRefineFlow } from './flows'
 
@@ -7,6 +8,19 @@ import { runFullFlow, runRefineFlow } from './flows'
 export class MockAgentClient implements AgentClient {
   readonly kind = 'mock' as const
   private pending = new Map<string, (d: HitlDecision) => void>()
+  private readonly designer: ScreenDesigner | null
+
+  constructor(designer: ScreenDesigner | null = null) {
+    this.designer = designer
+  }
+
+  get label() {
+    return this.designer ? this.designer.label : 'Mock agent'
+  }
+
+  async describe() {
+    return this.designer?.describe ? this.designer.describe() : this.label
+  }
 
   async run(input: RunInput, onEvent: AgUiEventHandler, signal: AbortSignal) {
     const emit = (event: AgUiEvent) => {
@@ -18,7 +32,7 @@ export class MockAgentClient implements AgentClient {
         signal.addEventListener('abort', () => (this.pending.delete(interrupt.id), reject(abortError())), { once: true })
       })
 
-    const ctx = { input, emit, signal, ask }
+    const ctx = { input, emit, signal, ask, designer: this.designer }
     try {
       await (input.mode === 'refine' && input.context ? runRefineFlow(ctx) : runFullFlow(ctx))
     } catch (e) {

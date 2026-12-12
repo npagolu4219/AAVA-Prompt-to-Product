@@ -319,3 +319,19 @@
     transform: translateY(4px);
   }
 }
+
+.projectSelect {
+  flex: none;
+  max-width: 44%;
+  padding: sp(1) sp(2);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  font: inherit;
+  font-size: rem(12.5px);
+
+  @include down(md) {
+    font-size: 16px;
+  }
+}

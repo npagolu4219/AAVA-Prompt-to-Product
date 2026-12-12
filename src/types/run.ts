@@ -162,6 +162,8 @@ export interface DataSourceRef {
 
 export interface RefineContext {
   scenarioId: ScenarioId
+  /** The screen's title (a designed screen's title differs from its base pattern's). */
+  title?: string
   components: A2uiComponent[]
   dataModel: Record<string, unknown>
   version: number
@@ -169,6 +171,18 @@ export interface RefineContext {
   files: GenFile[]
   changelog: string[]
   bindings: CollectionBinding[]
+}
+
+/** A user action on an A2UI surface, resolved on the client and sent back to the agent. */
+export interface SurfaceActionInput {
+  name: string
+  /** The action's context with bindings resolved (A2UI v0.9: only the paths the action names). */
+  context: Record<string, unknown>
+  surfaceId: string
+  /** Component that raised it (the button / link / row). */
+  sourceComponentId?: string
+  /** Context keys whose values were masked before leaving the browser. */
+  masked: string[]
 }
 
 export interface RunInput {
@@ -186,6 +200,25 @@ export interface RunInput {
   dataSource: DataSourceRef | null
   /** Org codebase, Figma libraries, docs, API specs… enabled or @-mentioned for this run. */
   resources: ResourceRef[]
+  /** SDLC project this conversation belongs to (null = standalone chat). */
+  sdlc?: ProjectRunContext | null
+  /** Set when the run answers a user action on the active screen (two-way surface; mode is "refine"). */
+  action?: SurfaceActionInput
+}
+
+/** What the agents know about the project a run belongs to (personas, stories, stack…). */
+export interface ProjectRunContext {
+  id: string
+  name: string
+  domain: string
+  phase: string
+  stack: string
+  personas: string[]
+  kpis: string[]
+  /** Design screen this run builds, when known. */
+  screen: { id: string; title: string; route: string } | null
+  /** Stories delivered by that screen, with acceptance criteria to verify. */
+  stories: { id: string; title: string; acceptance: string[] }[]
 }
 
 export interface RunSource {

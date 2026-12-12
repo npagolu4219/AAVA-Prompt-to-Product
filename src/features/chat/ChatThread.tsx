@@ -75,7 +75,7 @@ function ThreadEmpty() {
   )
 }
 
-const KIND_ICON: Record<ResourceKind, IconName> = { codebase: 'gitBranch', figma: 'figma', 'design-system': 'palette', openapi: 'api', docs: 'book', upload: 'upload' }
+const KIND_ICON: Record<ResourceKind, IconName> = { codebase: 'gitBranch', package: 'package', figma: 'figma', 'design-system': 'palette', openapi: 'api', docs: 'book', upload: 'upload' }
 
 const Message = memo(function Message({ message: m, startsGroup }: { message: ChatMessage; startsGroup: boolean }) {
   if (m.context?.length) return <ContextCard message={m} />

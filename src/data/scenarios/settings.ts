@@ -78,7 +78,7 @@ export const settingsScenario: Scenario = {
     { id: 'n3', component: 'AavaToggle', label: 'Weekly digest', description: 'A Monday summary of quality scores.', value: { path: '/notify/digest' } },
     { id: 'actions', component: 'Row', justify: 'end', children: ['cancel', 'save'] },
     { id: 'cancel', component: 'AavaButton', variant: 'ghost', label: 'Cancel', action: { event: { name: 'cancel' } } },
-    { id: 'save', component: 'AavaButton', variant: 'primary', label: 'Save changes', action: { event: { name: 'save' } } },
+    { id: 'save', component: 'AavaButton', variant: 'primary', label: 'Save changes', action: { event: { name: 'save', context: { firstName: { path: '/profile/firstName' }, lastName: { path: '/profile/lastName' }, email: { path: '/profile/email' }, phone: { path: '/profile/phone' }, role: { path: '/profile/role' }, timezone: { path: '/profile/timezone' }, runFinished: { path: '/notify/runFinished' }, hitl: { path: '/notify/hitl' }, digest: { path: '/notify/digest' } } } } },
   ],
   fixes: [
     { id: 'phone', set: { label: 'Phone', placeholder: '+91 98xxx xxxxx' }, reason: 'Form field had no accessible label (WCAG 1.3.1)' },

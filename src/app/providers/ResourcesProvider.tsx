@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useLocalStorage } from '@/hooks'
-import { SEED_RESOURCES, simulateIndex, toHandle } from '@/services/resources/catalog'
+import { PLAY_CORE_SEED, SEED_RESOURCES, simulateIndex, toHandle } from '@/services/resources/catalog'
 import type { Resource, ResourceKind, ResourceRef } from '@/types/resources'
 import { uid } from '@/utils/format'
 
@@ -25,6 +25,13 @@ const MAX_CONTENT = 60_000
 export function ResourcesProvider({ children }: { children: ReactNode }) {
   const [store, setStore] = useLocalStorage<{ items: Resource[] }>(KEY, { items: SEED_RESOURCES })
   const timers = useRef(new Map<string, ReturnType<typeof setInterval>>())
+
+  // The UI toolkit used to be a Figma kit; browsers that saved the old seed get the npm package.
+  useEffect(() => {
+    if (store.items.some((r) => r.id === PLAY_CORE_SEED.id && r.kind === 'figma'))
+      setStore((s) => ({ items: s.items.map((r) => (r.id === PLAY_CORE_SEED.id && r.kind === 'figma' ? { ...PLAY_CORE_SEED, enabled: r.enabled } : r)) }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const patch = useCallback((id: string, p: Partial<Resource>) => setStore((s) => ({ items: s.items.map((r) => (r.id === id ? { ...r, ...p } : r)) })), [setStore])
 

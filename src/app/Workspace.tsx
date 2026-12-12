@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { STEP_NAMES, STORAGE_KEYS } from '@/config/app'
+import { ROI_STORAGE } from '@/config/roi'
 import { CanvasPanel } from '@/features/canvas/CanvasPanel'
 import { ChatThread } from '@/features/chat/ChatThread'
 import { PromptComposer } from '@/features/chat/PromptComposer'
@@ -11,16 +12,23 @@ import { AppHeader } from '@/features/header/AppHeader'
 import { HistoryPage } from '@/features/history/HistoryPage'
 import { HitlCard } from '@/features/hitl/HitlCard'
 import { LandingPage } from '@/features/landing/LandingPage'
+import type { PromptTarget } from '@/features/landing/promptTarget'
 import { AppNav } from '@/features/nav/AppNav'
-import { NavMenuContext, useHashRoute, type Route } from '@/features/nav/routing'
+import { NavMenuContext, navigateHash, projectHash, useHashParams, useHashRoute, type Route } from '@/features/nav/routing'
+import { PHASES } from '@/config/sdlc'
+import { ProjectPage } from '@/features/projects/ProjectPage'
+import { ProjectsPage } from '@/features/projects/ProjectsPage'
 import { PublishDialog } from '@/features/publish/PublishDialog'
 import { ResourcesPage } from '@/features/resources/ResourcesPage'
 import { RoiPage } from '@/features/roi/RoiPage'
 import { SettingsDrawer } from '@/features/settings/SettingsDrawer'
 import { StepMap } from '@/features/steps/StepMap'
 import { useIsMobile, useLocalStorage, useMediaQuery } from '@/hooks'
+import { storage } from '@/services/storage'
 import type { FigmaRef } from '@/types/run'
+import type { DesignScreen, Project } from '@/types/sdlc'
 import { cx } from '@/utils/format'
+import { useProjects } from './providers/ProjectsProvider'
 import { useRun } from './providers/RunProvider'
 import { useToast } from './providers/ToastProvider'
 import styles from './Workspace.module.scss'
@@ -52,6 +60,8 @@ export function Workspace() {
   const notify = useToast()
   const isTablet = useMediaQuery('(max-width: 1279.98px)')
   const [route, navigate] = useHashRoute()
+  const params = useHashParams()
+  const projects = useProjects()
   const [navPref, setNavPref] = useLocalStorage<{ expanded: boolean | null }>('aava-p2p.nav.v1', { expanded: null })
   const navExpanded = navPref.expanded ?? !isTablet
   const [mobileNav, setMobileNav] = useState(false)
@@ -62,17 +72,58 @@ export function Workspace() {
 
   const go = (r: Route) => withTransition(() => navigate(r))
 
-  /** Landing prompt → new conversation in the studio (prompt bar morphs into the composer). */
-  const enterStudio = (prompt: string, figma?: FigmaRef) =>
+  const { active: activeProject, projectOfThread } = projects
+  const started = state.runCount > 0 || state.status !== 'idle'
+
+  /** Run a prompt in the Studio as part of a project's conversation (RunProvider links the chat). */
+  const runInProject = (p: Project, prompt: string, opts: { screenId?: string; continueChat: boolean }) =>
     withTransition(
       () => {
-        start(prompt, figma, 'new', { fresh: true })
+        // Keep adding to the project's open chat when asked to; otherwise start a fresh project chat.
+        const sameProject = opts.continueChat && started && projectOfThread(state.threadId)?.id === p.id
+        projects.setActive(p.id)
+        start(prompt, undefined, 'new', { fresh: !sameProject, projectId: p.id, screenId: opts.screenId })
+        navigate('studio')
+        setEntering(true)
+        setView(opts.screenId ? 'canvas' : 'chat')
+      },
+      () => setEntering(false),
+    )
+
+  /** Build phase → run the screen's prompt through the Prompt-to-Product pipeline in the Studio. */
+  const buildScreen = (p: Project, screen: DesignScreen) => runInProject(p, `${screen.title} screen for ${p.name}: ${screen.prompt}`, { screenId: screen.id, continueChat: true })
+
+  /** Project page composer → new conversation grounded on the project. */
+  const projectChat = (p: Project, prompt: string) => runInProject(p, prompt, { continueChat: false })
+
+  const openRoi = (projectName: string) => {
+    const prefs = storage.get(ROI_STORAGE.prefs, { period: 30, sample: true, project: 'all' })
+    storage.set(ROI_STORAGE.prefs, { ...prefs, project: projectName })
+    go('roi')
+  }
+
+  /**
+   * Landing prompt. With target "phase" (a project outside Build, picked on Home) the prompt goes to
+   * that phase's agents (Discover analysis, Define stories…); otherwise it starts a Studio
+   * conversation that builds screens, grounded on the current project if there is one.
+   */
+  const enterStudio = (prompt: string, figma?: FigmaRef, target: PromptTarget = 'studio') => {
+    const phase = activeProject ? PHASES[Math.min(projects.phaseIndexOf(activeProject), PHASES.length - 1)]! : null
+    if (target === 'phase' && activeProject && phase && phase.id !== 'build' && !figma) {
+      projects.setPendingPrompt({ projectId: activeProject.id, phase: phase.id, prompt })
+      return withTransition(() => navigateHash(projectHash(activeProject.id, phase.id)))
+    }
+    return withTransition(
+      () => {
+        // Home starts a chat in the project picked there (the current project), or a standalone one.
+        start(prompt, figma, 'new', { fresh: true, projectId: activeProject?.id ?? null })
         navigate('studio')
         setEntering(true)
         setView('canvas') // phones land on the live preview
       },
       () => setEntering(false),
     )
+  }
 
   const newChat = () =>
     withTransition(() => {
@@ -85,18 +136,23 @@ export function Workspace() {
       const ok = await openThread(id)
       if (!ok) return notify('That conversation could not be loaded', 'danger')
     }
+    const linked = projectOfThread(id)
+    if (linked) projects.setActive(linked.id)
     withTransition(() => {
       navigate('studio')
       setView('chat')
     })
   }
 
-  const rerun = (prompt: string) => enterStudio(prompt)
+  const rerun = (prompt: string) => enterStudio(prompt, undefined, 'studio')
 
   let page: React.ReactNode
   switch (route) {
     case 'home':
       page = <LandingPage onSubmit={enterStudio} onOpenData={() => setDataOpen(true)} />
+      break
+    case 'projects':
+      page = params[0] ? <ProjectPage id={params[0]} phase={params[1]} onBuild={buildScreen} onChat={projectChat} onOpenThread={(id) => void open(id)} onOpenRoi={openRoi} /> : <ProjectsPage />
       break
     case 'resources':
       page = <ResourcesPage />

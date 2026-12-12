@@ -126,6 +126,23 @@ Deterministic agents (`tier: 'none'`) report 0 tokens but still report latency.
 - A prop can be a literal or a **data binding** `{ "path": "/…" }` into the data model. Inputs write back through the binding (two-way).
 - **Actions** (`{ event: { name, context } }`) are sent back to the agent. If the action is linked in the Flow, it navigates to the linked screen instead (prototype mode).
 
+### Two-way actions
+
+When the user presses a button with an action on a delivered screen ([`services/a2ui/actions.ts`](../src/services/a2ui/actions.ts)):
+
+1. **Validate on the client.** Required fields and email formats bound in `context` are checked first. A problem shows a toast and no run starts, so no model call is made.
+2. **Send only the named paths.** Each `{ "path": … }` in `context` is resolved against the data model; literals pass through. Nothing else in the data model leaves the browser.
+3. **Mask secrets.** Password fields, and paths or keys that look like password, token, PIN, card, CVC, IBAN…, are sent as `•••• (13 chars)` or `•••• 4242`. `masked` lists them.
+4. **Start a refine run** with `RunInput.action` (`forwardedProps.input.action` for a backend):
+
+   ```jsonc
+   { "name": "signIn", "surfaceId": "…", "sourceComponentId": "cta",
+     "context": { "email": "qa@example.com", "password": "•••• (13 chars)", "remember": false },
+     "masked": ["password"] }
+   ```
+
+5. **The agent answers on the same surface.** The run uses Sense (`a2ui.action`) and Act, skips Match, Mind and Think, and emits only `updateComponents` for the changed nodes plus `updateDataModel`. The screen version goes up, the Angular code is regenerated, and Verify re-scores the screen. With a designer, Copilot answers the way the product would (a confirmation, results, the next state, an error). Without one, the agent adds an "*Action* received" card that lists the values. Values the user typed are kept: the agent can't overwrite them with the masked or redacted copies it saw.
+
 ### The AAVA Play catalog
 
 19 components are allowed ([`features/canvas/preview/catalog`](../src/features/canvas/preview/catalog/index.ts)):
@@ -135,6 +152,10 @@ Deterministic agents (`tier: 'none'`) report 0 tokens but still report latency.
 | Column, Row, Grid | AavaCard, AavaHeading, AavaText, AavaBadge, AavaDivider, AavaAvatar | AavaTextField, AavaCheckbox, AavaToggle, AavaSelect | AavaButton, AavaLink | AavaStatCard, AavaBarChart, AavaTable, AavaList |
 
 Any other `component` value is **blocked**: it renders as a visible "not in catalog" placeholder, is reported by `a2ui.validate` and Design Lint, and is flagged by code analysis (`DS-COMP-03`).
+
+## Reference backend
+
+`server/` ships one: `POST /agui` runs this pipeline on the server with the server's model (Azure OpenAI or GitHub Copilot) designing, critiquing and fixing the screens. It streams exactly these events (`VITE_AGENT_URL=/api/agui`). See [14 · Agents](14-copilot-agents.md) and [15 · Deploy on Vercel](15-deploy-vercel.md).
 
 ## Writing a compatible backend: checklist
 
@@ -146,3 +167,4 @@ Any other `component` value is **blocked**: it renders as a visible "not in cata
 6. For HITL, emit `CUSTOM interrupt` and block until `/resume` arrives with the matching `interruptId`.
 7. Emit `CUSTOM usage` per LLM call so the ROI dashboard has real cost data.
 8. On Deliver, emit `screen_link` from the previous screen's primary action. That screen's id comes in `forwardedProps`.
+9. When `forwardedProps.input.action` is set, answer the user's action by updating the **same** surface (`updateComponents` and `updateDataModel`, no `createSurface`). Don't write back into the inputs the user filled in.

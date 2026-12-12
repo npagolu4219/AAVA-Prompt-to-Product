@@ -254,6 +254,10 @@
 .k_codebase {
   @include tint(var(--c-info));
 }
+
+.k_package {
+  @include tint(var(--c-primary));
+}
 .k_figma {
   @include tint(#a855f7);
 }

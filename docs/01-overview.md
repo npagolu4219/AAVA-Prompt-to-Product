@@ -49,6 +49,8 @@ Every screen is then **verified** (design lint, accessibility, visual checks and
 | Route | Page | Purpose |
 |---|---|---|
 | `#/` | Landing | Prompt bar with Refine, Figma link, database and context chips, quick starts |
+| `#/projects` | Projects | Portfolio of projects, each moving through the SDLC ([13 · Project SDLC](13-project-sdlc.md)) |
+| `#/projects/<id>/<phase>` | Project | One project's phase stepper, phase artefacts, gate and activity |
 | `#/studio` | Studio | Chat + step map (left) and canvas tabs (right) |
 | `#/resources` | Context | Manage context resources |
 | `#/history` | History | Saved conversations |

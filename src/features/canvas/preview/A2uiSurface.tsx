@@ -8,7 +8,8 @@ import styles from './Preview.module.scss'
 interface Props {
   surface: SurfaceState
   onData: (path: string, value: unknown) => void
-  onAction: (action: A2uiAction) => void
+  /** The action exactly as the component declares it; the host resolves its context (A2UI v0.9). */
+  onAction: (action: A2uiAction, sourceComponentId: string) => void
 }
 
 /**
@@ -31,7 +32,7 @@ export function A2uiSurface({ surface, onData, onAction }: Props) {
         node={node}
         read={read}
         write={(value) => isBinding(node.value) && onData(node.value.path, value)}
-        fire={(action) => isA2uiAction(action) && onAction({ event: { ...action.event, context: { ...surface.dataModel } } })}
+        fire={(action) => isA2uiAction(action) && onAction(action, node.id)}
       >
         {node.children?.map((c) => render(c, next))}
       </Comp>

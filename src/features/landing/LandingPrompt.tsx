@@ -10,7 +10,7 @@ import { usePromptRefiner } from './usePromptRefiner'
 import styles from './LandingPage.module.scss'
 import refineStyles from './PromptRefine.module.scss'
 
-const EXAMPLES = [
+export const SCREEN_EXAMPLES = [
   'A sign-in screen with SSO and remember-me…',
   'A revenue dashboard with KPIs, a weekly chart and recent orders…',
   'A product catalog with category filter and add-product…',
@@ -25,10 +25,17 @@ interface Props {
   onChange: (v: string) => void
   onSubmit: (prompt: string, figma?: FigmaRef) => void
   onOpenData: () => void
+  /** Typewriter examples (default: screen prompts). */
+  examples?: string[]
+  /** Placeholder once the examples stop, and labels for where the prompt goes. */
+  placeholder?: string
+  submitLabel?: string
+  /** Figma frames only make sense when the prompt builds screens. */
+  allowFigma?: boolean
 }
 
 /** Hero prompt bar: animated gradient border, typewriter placeholder, optional Figma source. */
-export function LandingPrompt({ value, onChange, onSubmit, onOpenData }: Props) {
+export function LandingPrompt({ value, onChange, onSubmit, onOpenData, examples = SCREEN_EXAMPLES, placeholder = 'Describe a screen, a flow or paste a Figma link…', submitLabel = 'Generate', allowFigma = true }: Props) {
   const { active } = useDataSources()
   const { enabled } = useResources()
   const [figmaOpen, setFigmaOpen] = useState(false)
@@ -57,30 +64,31 @@ export function LandingPrompt({ value, onChange, onSubmit, onOpenData }: Props) 
     let i = 0
     let dir = 1
     const t = setInterval(() => {
-      const full = EXAMPLES[ex]
+      const full = examples[ex] ?? ''
       i += dir
       if (i > full.length + 18) dir = -1
       if (i <= 0 && dir === -1) {
         dir = 1
-        ex = (ex + 1) % EXAMPLES.length
+        ex = (ex + 1) % examples.length
       }
       setPh(full.slice(0, Math.max(0, Math.min(i, full.length))))
     }, 45)
     return () => clearInterval(t)
-  }, [value])
+  }, [value, examples])
 
   useEffect(() => {
     ref.current?.focus({ preventScroll: true })
   }, [])
 
-  const figmaValid = !figmaOpen || (Boolean(parseFigmaUrl(figmaUrl)) && figmaToken.trim().length >= 4)
+  const figmaOn = figmaOpen && allowFigma
+  const figmaValid = !figmaOn || (Boolean(parseFigmaUrl(figmaUrl)) && figmaToken.trim().length >= 4)
   const canSend = value.trim().length > 2 && figmaValid && !refiner.busy
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
     if (!canSend) return
     refiner.dismiss()
-    onSubmit(value.trim(), figmaOpen ? { url: figmaUrl.trim(), token: figmaToken.trim() } : undefined)
+    onSubmit(value.trim(), figmaOn ? { url: figmaUrl.trim(), token: figmaToken.trim() } : undefined)
   }
 
   return (
@@ -98,7 +106,7 @@ export function LandingPrompt({ value, onChange, onSubmit, onOpenData }: Props) 
           className={styles.promptInput}
           rows={3}
           value={value}
-          placeholder={ph || 'Describe a screen, a flow or paste a Figma link…'}
+          placeholder={ph || placeholder}
           onChange={(e) => {
             onChange(e.target.value)
             // Hand-editing after a refine keeps the text but retires the summary.
@@ -128,7 +136,7 @@ export function LandingPrompt({ value, onChange, onSubmit, onOpenData }: Props) 
           />
         )}
 
-        {figmaOpen && (
+        {figmaOn && (
           <div className={styles.figma}>
             <div className={styles.figmaRow}>
               <Icon name="link" size={14} />
@@ -145,7 +153,7 @@ export function LandingPrompt({ value, onChange, onSubmit, onOpenData }: Props) 
         )}
 
         <div className={styles.promptBar}>
-          <IconButton icon="figma" size="sm" label={figmaOpen ? 'Remove Figma source' : 'Attach Figma frame'} className={cx(figmaOpen && styles.on)} onClick={() => setFigmaOpen((v) => !v)} aria-pressed={figmaOpen} />
+          {allowFigma && <IconButton icon="figma" size="sm" label={figmaOpen ? 'Remove Figma source' : 'Attach Figma frame'} className={cx(figmaOpen && styles.on)} onClick={() => setFigmaOpen((v) => !v)} aria-pressed={figmaOpen} />}
           <RefineButton phase={refiner.phase} mode={refiner.mode} disabled={!canRefine} onRefine={refiner.refine} onCancel={refiner.cancel} />
           <button type="button" className={cx(styles.dbChip, active && styles.dbOn)} onClick={onOpenData} title="Data sources">
             <Icon name="database" size={13} />
@@ -156,10 +164,10 @@ export function LandingPrompt({ value, onChange, onSubmit, onOpenData }: Props) 
             <span>{enabled.length} context</span>
           </a>
           <span className={styles.kbd}>
-            <kbd>{REFINE_SHORTCUT}</kbd> refine · <kbd>Enter</kbd> generate
+            <kbd>{REFINE_SHORTCUT}</kbd> refine · <kbd>Enter</kbd> {submitLabel.toLowerCase()}
           </span>
           <Button type="submit" variant="primary" icon="sparkles" disabled={!canSend} className={styles.go}>
-            Generate
+            {submitLabel}
           </Button>
         </div>
       </div>

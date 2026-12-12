@@ -60,7 +60,7 @@ export const loginScenario: Scenario = {
     { id: 'opts', component: 'Row', justify: 'between', children: ['remember', 'forgot'] },
     { id: 'remember', component: 'AavaCheckbox', label: 'Remember me', value: { path: '/user/remember' } },
     { id: 'forgot', component: 'AavaLink', text: 'Forgot password?', action: { event: { name: 'forgotPassword' } } },
-    { id: 'cta', component: 'AavaButton', variant: 'primary', label: 'Continue', fullWidth: true, action: { event: { name: 'submit' } } },
+    { id: 'cta', component: 'AavaButton', variant: 'primary', label: 'Continue', fullWidth: true, action: { event: { name: 'submit', context: { email: { path: '/user/email' }, password: { path: '/user/password' }, remember: { path: '/user/remember' } } } } },
     { id: 'divider', component: 'AavaDivider', label: 'or' },
     { id: 'sso', component: 'AavaButton', variant: 'secondary', label: 'Continue with SSO', icon: 'key', fullWidth: true, action: { event: { name: 'sso' } } },
     { id: 'footer', component: 'AavaText', text: 'Protected by AAVA Identity · Privacy · Terms', tone: 'subtle', size: 'sm', align: 'center' },

@@ -5,11 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "server": "node --import ./server/register.ts server/index.ts",
+    "server:watch": "node --watch --import ./server/register.ts server/index.ts",
+    "dev:all": "node server/dev-all.ts",
     "build": "tsc -b && vite build",
+    "vercel-build": "tsc -b && vite build && node server/vercel-build.ts",
     "lint": "oxlint",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@github/copilot-sdk": "^1.0.34",
     "@monaco-editor/react": "^4.7.0",
     "jszip": "^3.10.2",
     "react": "^19.3.1",
@@ -26,5 +31,8 @@
     "oxlint": "^1.90.0",
     "typescript": "~7.0.2",
     "vite": "^8.3.6"
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }
